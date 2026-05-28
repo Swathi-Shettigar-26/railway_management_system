@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% block title %}Dashboard{% endblock %}
+{% block page_title %}Dashboard{% endblock %}
+{% block content %}
+
+<div class="stats-grid" id="stats-grid">
+  <div class="stat-card"><div class="stat-label">Trains</div><div class="stat-value" id="s-trains">—</div></div>
+  <div class="stat-card green"><div class="stat-label">Stations</div><div class="stat-value" id="s-stations">—</div></div>
+  <div class="stat-card blue"><div class="stat-label">Passengers</div><div class="stat-value" id="s-passengers">—</div></div>
+  <div class="stat-card orange"><div class="stat-label">Tickets Issued</div><div class="stat-value" id="s-tickets">—</div></div>
+  <div class="stat-card green"><div class="stat-label">Revenue (₹)</div><div class="stat-value" id="s-revenue">—</div></div>
+  <div class="stat-card"><div class="stat-label">Confirmed</div><div class="stat-value" id="s-confirmed">—</div></div>
+</div>
+
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:20px;">
+  <div class="card">
+    <div class="card-title">🗄️ Database Schema</div>
+    <div id="schema-list" style="font-family:'IBM Plex Mono',monospace;font-size:12px;line-height:2;color:var(--muted)">Loading…</div>
+  </div>
+  <div class="card">
+    <div class="card-title">⚡ Quick SQL</div>
+    <textarea id="quick-sql" rows="4" style="width:100%;resize:vertical;margin-bottom:10px" placeholder="SELECT * FROM Train LIMIT 5;"></textarea>
+    <button class="btn btn-primary" onclick="runQuick()">▶ Run</button>
+    <div id="quick-result" style="margin-top:14px;font-family:'IBM Plex Mono',monospace;font-size:12px;color:var(--muted)"></div>
+  </div>
+</div>
+
+{% endblock %}
+{% block scripts %}
+<script>
+(async () => {
+  const s = await apiFetch('/api/stats');
+  document.getElementById('s-trains').textContent     = s.trains;
+  document.getElementById('s-stations').textContent   = s.stations;
+  document.getElementById('s-passengers').textContent = s.passengers;
+  document.getElementById('s-tickets').textContent    = s.tickets;
+  document.getElementById('s-revenue').textContent    = '₹'+s.revenue.toLocaleString();
+  document.getElementById('s-confirmed').textContent  = s.confirmed;
+
+  const schema = await apiFetch('/api/schema');
+  const el = document.getElementById('schema-list');
+  el.innerHTML = Object.entries(schema).map(([t,cols])=>
+    `<div style="margin-bottom:8px"><span style="color:var(--accent);font-weight:600">${t}</span> <span style="color:var(--muted)">(${cols.length} cols)</span><br>${cols.map(c=>`  <span style="color:var(--text)">${c.name}</span> <span style="color:#555">${c.type}</span>${c.pk?' 🔑':''}`).join('<br>')}</div>`
+  ).join('<hr style="border-color:var(--border);margin:8px 0">');
+})();
+
+async function runQuick() {
+  const sql = document.getElementById('quick-sql').value;
+  const r = await apiFetch('/api/run-query', {method:'POST', body:JSON.stringify({sql})});
+  const el = document.getElementById('quick-result');
+  if (r.error) { el.innerHTML = `<span style="color:var(--red)">Error: ${r.error}</span>`; return; }
+  if (!r.rows || r.rows.length===0) { el.innerHTML = `<span style="color:var(--green)">${r.message}</span>`; return; }
+  el.innerHTML = `<span style="color:var(--muted)">${r.message}</span><br><br>` +
+    `<table style="width:100%;font-size:11px"><tr>${r.columns.map(c=>`<th style="padding:4px 8px;background:var(--surface2);text-align:left">${c}</th>`).join('')}</tr>` +
+    r.rows.map(row=>`<tr>${row.map(v=>`<td style="padding:4px 8px;border-bottom:1px solid var(--border)">${v??'NULL'}</td>`).join('')}</tr>`).join('') +
+    '</table>';
+}
+</script>
+{% endblock %}

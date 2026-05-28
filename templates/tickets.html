@@ -1,0 +1,138 @@
+{% extends "base.html" %}
+{% block title %}Tickets{% endblock %}
+{% block page_title %}🎫 Tickets{% endblock %}
+{% block content %}
+
+<div class="card">
+  <div class="card-title">Book New Ticket</div>
+  <div class="form-grid">
+    <div class="form-group"><label>Passenger</label><select id="tk-passenger"></select></div>
+    <div class="form-group"><label>Schedule</label><select id="tk-schedule"></select></div>
+    <div class="form-group"><label>From Station</label><select id="tk-from"></select></div>
+    <div class="form-group"><label>To Station</label><select id="tk-to"></select></div>
+    <div class="form-group"><label>Class</label>
+      <select id="tk-class">
+        <option>Sleeper</option>
+        <option>AC 3-Tier</option>
+        <option>AC 2-Tier</option>
+        <option>AC First Class</option>
+        <option>General</option>
+      </select>
+    </div>
+    <div class="form-group"><label>Fare (₹)</label><input id="tk-fare" type="number" placeholder="e.g. 850" min="0"></div>
+    <div class="form-group"><label>Berth</label>
+      <select id="tk-seat">
+        <option value="">Auto (Any)</option>
+        <option value="Lower">Lower</option>
+        <option value="Middle">Middle</option>
+        <option value="Upper">Upper</option>
+        <option value="Side Lower">Side Lower</option>
+        <option value="Side Upper">Side Upper</option>
+      </select>
+    </div>
+    <div class="form-group"><label>Status</label>
+      <select id="tk-status"><option>Confirmed</option><option>Waitlisted</option></select>
+    </div>
+  </div>
+  <br>
+  <button class="btn btn-primary" onclick="bookTicket()">🎫 Book Ticket</button>
+</div>
+
+<div class="card">
+  <div class="card-title">All Tickets</div>
+  <div style="margin-bottom:14px;display:flex;gap:10px;flex-wrap:wrap">
+    <input id="search-tk" placeholder="🔍  Search passenger / train…" style="width:260px" oninput="filterTickets()">
+    <select id="filter-status" onchange="filterTickets()" style="width:160px">
+      <option value="">All Statuses</option>
+      <option>Confirmed</option>
+      <option>Waitlisted</option>
+      <option>Cancelled</option>
+    </select>
+  </div>
+  <div class="table-wrap"><table>
+    <thead><tr>
+      <th>ID</th><th>Passenger</th><th>Train</th><th>Date</th>
+      <th>From → To</th><th>Class</th><th>Berth</th><th>Fare</th><th>Status</th><th>Actions</th>
+    </tr></thead>
+    <tbody id="tk-tbody"></tbody>
+  </table></div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+let allTickets = [];
+const statusColors = {Confirmed:'green', Waitlisted:'yellow', Cancelled:'red'};
+
+async function loadDropdowns() {
+  const [passengers, schedules, stations] = await Promise.all([
+    apiFetch('/api/dropdown/passengers'),
+    apiFetch('/api/dropdown/schedules'),
+    apiFetch('/api/dropdown/stations')
+  ]);
+  document.getElementById('tk-passenger').innerHTML = passengers.map(p=>`<option value="${p.passenger_id}">${p.label}</option>`).join('');
+  document.getElementById('tk-schedule').innerHTML  = schedules.map(s=>`<option value="${s.schedule_id}">${s.label}</option>`).join('');
+  const stationOpts = stations.map(s=>`<option value="${s.station_id}">${s.label}</option>`).join('');
+  document.getElementById('tk-from').innerHTML = stationOpts;
+  document.getElementById('tk-to').innerHTML   = stationOpts;
+}
+
+async function loadTickets() {
+  allTickets = await apiFetch('/api/tickets');
+  renderTickets(allTickets);
+}
+
+function renderTickets(rows) {
+  document.getElementById('tk-tbody').innerHTML = rows.length ? rows.map(r=>`
+    <tr>
+      <td class="mono">#${r.ticket_id}</td>
+      <td style="font-weight:500">${r.passenger}</td>
+      <td><span class="mono" style="color:var(--accent)">${r.train_number}</span><br><span style="font-size:11px;color:var(--muted)">${r.train_name}</span></td>
+      <td class="mono">${r.journey_date}</td>
+      <td style="font-size:12px">${r.from_station} <span style="color:var(--accent)">→</span> ${r.to_station}</td>
+      <td><span class="badge badge-blue">${r.class}</span></td>
+      <td class="mono">${r.seat_number}</td>
+      <td class="mono" style="color:var(--green)">₹${r.fare}</td>
+      <td><span class="badge badge-${statusColors[r.status]||'gray'}">${r.status}</span></td>
+      <td>
+        ${r.status !== 'Cancelled' ? `<button class="btn btn-danger btn-sm" onclick="cancelTicket(${r.ticket_id})">Cancel</button>` : '<span style="color:var(--muted);font-size:12px">—</span>'}
+      </td>
+    </tr>`).join('')
+  : '<tr><td colspan="10" class="empty-state"><span class="emoji">🎫</span>No tickets found</td></tr>';
+}
+
+function filterTickets() {
+  const q = document.getElementById('search-tk').value.toLowerCase();
+  const s = document.getElementById('filter-status').value;
+  renderTickets(allTickets.filter(t =>
+    (!q || t.passenger.toLowerCase().includes(q) || t.train_name.toLowerCase().includes(q) || t.train_number.includes(q)) &&
+    (!s || t.status === s)
+  ));
+}
+
+async function bookTicket() {
+  const payload = {
+    passenger_id: +document.getElementById('tk-passenger').value,
+    schedule_id:  +document.getElementById('tk-schedule').value,
+    from_station: +document.getElementById('tk-from').value,
+    to_station:   +document.getElementById('tk-to').value,
+    class:        document.getElementById('tk-class').value,
+    fare:         +document.getElementById('tk-fare').value,
+    seat_number:  document.getElementById('tk-seat').value || 'AUTO',
+    status:       document.getElementById('tk-status').value
+  };
+  if (!payload.fare) { toast('Enter a fare amount','error'); return; }
+  if (payload.from_station === payload.to_station) { toast('From and To stations must differ','error'); return; }
+  const res = await apiFetch('/api/tickets', {method:'POST', body:JSON.stringify(payload)});
+  if (res.success) { toast('Ticket booked! 🎫'); loadTickets(); }
+  else toast('Booking failed','error');
+}
+
+async function cancelTicket(id) {
+  if (!confirm('Cancel this ticket?')) return;
+  await apiFetch('/api/tickets/'+id+'/cancel', {method:'POST'});
+  toast('Ticket cancelled','error'); loadTickets();
+}
+
+loadDropdowns(); loadTickets();
+</script>
+{% endblock %}

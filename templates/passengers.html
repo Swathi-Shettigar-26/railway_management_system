@@ -1,0 +1,88 @@
+{% extends "base.html" %}
+{% block title %}Passengers{% endblock %}
+{% block page_title %}👥 Passengers{% endblock %}
+{% block content %}
+
+<div class="card">
+  <div class="card-title">Add New Passenger</div>
+  <div class="form-grid">
+    <div class="form-group"><label>Full Name</label><input id="p-name" placeholder="e.g. Arjun Sharma"></div>
+    <div class="form-group"><label>Age</label><input id="p-age" type="number" placeholder="e.g. 25" min="1"></div>
+    <div class="form-group"><label>Gender</label>
+      <select id="p-gender"><option>Male</option><option>Female</option><option>Other</option></select>
+    </div>
+    <div class="form-group"><label>Email</label><input id="p-email" type="email" placeholder="e.g. name@email.com"></div>
+    <div class="form-group"><label>Phone</label><input id="p-phone" placeholder="e.g. 9876543210"></div>
+    <div class="form-group"><label>Special Needs</label>
+      <div style="margin-top:8px"><label><input id="p-handicapped" type="checkbox"> Handicapped</label></div>
+    </div>
+  </div>
+  <br>
+  <button class="btn btn-primary" onclick="addPassenger()">+ Add Passenger</button>
+</div>
+
+<div class="card">
+  <div class="card-title">All Passengers</div>
+  <div style="margin-bottom:14px">
+    <input id="search-p" placeholder="🔍  Search by name…" style="width:260px" oninput="filterPassengers()">
+  </div>
+  <div class="table-wrap"><table>
+    <thead><tr><th>ID</th><th>Name</th><th>Age</th><th>Gender</th><th>Category</th><th>Email</th><th>Phone</th><th>Actions</th></tr></thead>
+    <tbody id="p-tbody"></tbody>
+  </table></div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+let allPassengers = [];
+async function loadPassengers() {
+  allPassengers = await apiFetch('/api/passengers');
+  renderPassengers(allPassengers);
+}
+function renderPassengers(rows) {
+  const genderColor = {Male:'blue', Female:'green', Other:'gray'};
+  document.getElementById('p-tbody').innerHTML = rows.length ? rows.map(r=>`
+    <tr>
+      <td class="mono">#${r.passenger_id}</td>
+      <td style="font-weight:500">${r.name}</td>
+      <td class="mono">${r.age}</td>
+      <td><span class="badge badge-${genderColor[r.gender]||'gray'}">${r.gender}</span></td>
+      <td>
+        ${r.age >= 60 ? '<span class="badge badge-purple" style="margin-right:4px">Senior</span>' : ''}
+        ${r.is_handicapped ? '<span class="badge badge-yellow">Handicapped</span>' : ''}
+        ${r.age < 60 && !r.is_handicapped ? '<span class="badge badge-gray">General</span>' : ''}
+      </td>
+      <td style="color:var(--muted)">${r.email||'—'}</td>
+      <td class="mono">${r.phone||'—'}</td>
+      <td><button class="btn btn-danger btn-sm" onclick="delPassenger(${r.passenger_id})">✕</button></td>
+    </tr>`).join('')
+  : '<tr><td colspan="8" class="empty-state"><span class="emoji">👥</span>No passengers found</td></tr>';
+}
+function filterPassengers() {
+  const q = document.getElementById('search-p').value.toLowerCase();
+  renderPassengers(allPassengers.filter(p => p.name.toLowerCase().includes(q)));
+}
+async function addPassenger() {
+  const payload = {
+    name:   document.getElementById('p-name').value.trim(),
+    age:    +document.getElementById('p-age').value,
+    gender: document.getElementById('p-gender').value,
+    email:  document.getElementById('p-email').value.trim(),
+    phone:  document.getElementById('p-phone').value.trim(),
+    is_handicapped: document.getElementById('p-handicapped').checked ? 1 : 0
+  };
+  if (!payload.name || !payload.age) { toast('Name and Age are required','error'); return; }
+  await apiFetch('/api/passengers', {method:'POST', body:JSON.stringify(payload)});
+  toast('Passenger added!');
+  ['p-name','p-age','p-email','p-phone'].forEach(id => document.getElementById(id).value='');
+  document.getElementById('p-handicapped').checked = false;
+  loadPassengers();
+}
+async function delPassenger(id) {
+  if (!confirm('Delete this passenger?')) return;
+  await apiFetch('/api/passengers/'+id, {method:'DELETE'});
+  toast('Deleted','error'); loadPassengers();
+}
+loadPassengers();
+</script>
+{% endblock %}

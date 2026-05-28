@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% block title %}Schedules{% endblock %}
+{% block page_title %}🗓️ Schedules{% endblock %}
+{% block content %}
+<div class="card">
+  <div class="card-title">Add Schedule</div>
+  <div class="form-grid">
+    <div class="form-group"><label>Train</label><select id="sc-train"></select></div>
+    <div class="form-group"><label>Journey Date</label><input id="sc-date" type="date"></div>
+    <div class="form-group"><label>Available Seats</label><input id="sc-seats" type="number" placeholder="e.g. 300"></div>
+    <div class="form-group"><label>Status</label>
+      <select id="sc-status"><option>On Time</option><option>Delayed</option><option>Cancelled</option></select>
+    </div>
+  </div>
+  <br><button class="btn btn-primary" onclick="addSchedule()">+ Add Schedule</button>
+</div>
+<div class="card">
+  <div class="card-title">All Schedules</div>
+  <div class="table-wrap"><table>
+    <thead><tr><th>ID</th><th>Train</th><th>Date</th><th>Available Seats</th><th>Reserved Seats</th><th>Status</th></tr></thead>
+    <tbody id="sc-tbody"></tbody>
+  </table></div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+const statusColors = {'On Time':'green','Delayed':'yellow','Cancelled':'red'};
+async function loadDD() {
+  const trains = await apiFetch('/api/dropdown/trains');
+  document.getElementById('sc-train').innerHTML = trains.map(t=>`<option value="${t.train_id}">${t.label}</option>`).join('');
+}
+async function loadSchedules() {
+  const rows = await apiFetch('/api/schedules');
+  document.getElementById('sc-tbody').innerHTML = rows.map(r=>`
+    <tr>
+      <td class="mono">#${r.schedule_id}</td>
+      <td><span style="color:var(--accent)" class="mono">${r.train_number}</span> ${r.train_name}</td>
+      <td class="mono">${r.journey_date}</td>
+      <td class="mono">${r.available_seats}</td>
+      <td class="mono">${r.reserved_seats}</td>
+      <td><span class="badge badge-${statusColors[r.status]||'gray'}">${r.status}</span></td>
+    </tr>`).join('');
+}
+async function addSchedule() {
+  const payload = {
+    train_id: +document.getElementById('sc-train').value,
+    journey_date: document.getElementById('sc-date').value,
+    available_seats: +document.getElementById('sc-seats').value,
+    status: document.getElementById('sc-status').value
+  };
+  if (!payload.journey_date || !payload.available_seats) { toast('Fill all fields','error'); return; }
+  await apiFetch('/api/schedules', {method:'POST', body:JSON.stringify(payload)});
+  toast('Schedule added!'); loadSchedules();
+}
+loadDD(); loadSchedules();
+</script>
+{% endblock %}

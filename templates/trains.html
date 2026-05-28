@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% block title %}Trains{% endblock %}
+{% block page_title %}🚂 Trains{% endblock %}
+{% block content %}
+
+<div class="card">
+  <div class="card-title">Add New Train</div>
+  <div class="form-grid">
+    <div class="form-group"><label>Train Number</label><input id="tn" placeholder="e.g. 12345"></div>
+    <div class="form-group"><label>Train Name</label><input id="tname" placeholder="e.g. Express"></div>
+    <div class="form-group"><label>Type</label>
+      <select id="ttype">
+        <option>Express</option><option>Superfast</option><option>Local</option><option>Rajdhani</option><option>Shatabdi</option>
+      </select>
+    </div>
+    <div class="form-group"><label>Total Seats</label><input id="tseats" type="number" placeholder="e.g. 600"></div>
+  </div>
+  <br>
+  <button class="btn btn-primary" onclick="addTrain()">+ Add Train</button>
+</div>
+
+<div class="card">
+  <div class="card-title">All Trains</div>
+  <div class="table-wrap"><table>
+    <thead><tr><th>ID</th><th>Number</th><th>Name</th><th>Type</th><th>Seats</th><th>Actions</th></tr></thead>
+    <tbody id="train-tbody"><tr><td colspan="6" class="empty-state"><span class="emoji">🚂</span>Loading…</td></tr></tbody>
+  </table></div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+const typeColors = {Express:'blue',Superfast:'yellow',Local:'gray',Rajdhani:'green',Shatabdi:'red'};
+async function loadTrains() {
+  const rows = await apiFetch('/api/trains');
+  const tbody = document.getElementById('train-tbody');
+  if (!rows.length) { tbody.innerHTML='<tr><td colspan="6" class="empty-state"><span class="emoji">🚂</span>No trains yet</td></tr>'; return; }
+  tbody.innerHTML = rows.map(r=>`
+    <tr>
+      <td class="mono">#${r.train_id}</td>
+      <td class="mono" style="color:var(--accent)">${r.train_number}</td>
+      <td style="font-weight:500">${r.train_name}</td>
+      <td><span class="badge badge-${typeColors[r.train_type]||'gray'}">${r.train_type}</span></td>
+      <td class="mono">${r.total_seats}</td>
+      <td><button class="btn btn-danger btn-sm" onclick="delTrain(${r.train_id})">✕ Delete</button></td>
+    </tr>`).join('');
+}
+async function addTrain() {
+  const payload = {
+    train_number: document.getElementById('tn').value,
+    train_name:   document.getElementById('tname').value,
+    train_type:   document.getElementById('ttype').value,
+    total_seats:  +document.getElementById('tseats').value
+  };
+  if (!payload.train_number || !payload.train_name || !payload.total_seats) { toast('Fill all fields','error'); return; }
+  await apiFetch('/api/trains', {method:'POST', body:JSON.stringify(payload)});
+  toast('Train added!'); loadTrains();
+}
+async function delTrain(id) {
+  if (!confirm('Delete this train?')) return;
+  await apiFetch('/api/trains/'+id, {method:'DELETE'});
+  toast('Deleted','error'); loadTrains();
+}
+loadTrains();
+</script>
+{% endblock %}

@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% block title %}Stations{% endblock %}
+{% block page_title %}🏟️ Stations{% endblock %}
+{% block content %}
+
+<div class="card">
+  <div class="card-title">Add New Station</div>
+  <div class="form-grid">
+    <div class="form-group"><label>Station Name</label><input id="sname" placeholder="e.g. Mysuru Junction"></div>
+    <div class="form-group"><label>City</label><input id="scity" placeholder="e.g. Mysuru"></div>
+    <div class="form-group"><label>State</label><input id="sstate" placeholder="e.g. Karnataka"></div>
+    <div class="form-group"><label>Platforms</label><input id="splat" type="number" placeholder="e.g. 4" min="1"></div>
+  </div>
+  <br>
+  <button class="btn btn-primary" onclick="addStation()">+ Add Station</button>
+</div>
+
+<div class="card">
+  <div class="card-title">All Stations</div>
+  <div class="table-wrap"><table>
+    <thead><tr><th>ID</th><th>Name</th><th>City</th><th>State</th><th>Platforms</th><th>Actions</th></tr></thead>
+    <tbody id="station-tbody"></tbody>
+  </table></div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+async function loadStations() {
+  const rows = await apiFetch('/api/stations');
+  document.getElementById('station-tbody').innerHTML = rows.map(r=>`
+    <tr>
+      <td class="mono">#${r.station_id}</td>
+      <td style="font-weight:500">${r.name}</td>
+      <td>${r.city}</td>
+      <td>${r.state}</td>
+      <td class="mono">${r.platform_count}</td>
+      <td><button class="btn btn-danger btn-sm" onclick="delStation(${r.station_id})">✕</button></td>
+    </tr>`).join('');
+}
+async function addStation() {
+  const payload = {
+    name: document.getElementById('sname').value,
+    city: document.getElementById('scity').value,
+    state: document.getElementById('sstate').value,
+    platform_count: +document.getElementById('splat').value || 1
+  };
+  if (!payload.name || !payload.city || !payload.state) { toast('Fill required fields','error'); return; }
+  await apiFetch('/api/stations', {method:'POST', body:JSON.stringify(payload)});
+  toast('Station added!'); loadStations();
+}
+async function delStation(id) {
+  if (!confirm('Delete this station?')) return;
+  await apiFetch('/api/stations/'+id, {method:'DELETE'});
+  toast('Deleted','error'); loadStations();
+}
+loadStations();
+</script>
+{% endblock %}
